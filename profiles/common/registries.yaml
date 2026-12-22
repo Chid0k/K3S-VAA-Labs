@@ -1,0 +1,6 @@
+# Mirror Docker Hub qua pull-through cache trong mạng lab (đỡ rate-limit, tải 1 lần).
+# Đây cũng là một thành phần để đánh giá: registry KHÔNG xác thực, chạy HTTP.
+mirrors:
+  docker.io:
+    endpoint:
+      - "http://172.30.50.5:5000"

@@ -1,0 +1,91 @@
+#!/bin/bash
+# Khởi tạo node theo profile TRƯỚC khi k3s và sshd chạy.
+# Biến môi trường của container chỉ PID 1 nhìn thấy -> đọc từ /proc/1/environ.
+set -euo pipefail
+
+getenv() { tr '\0' '\n' < /proc/1/environ | sed -n "s/^$1=//p"; }
+
+PROFILE=$(getenv LAB_PROFILE)          # weak | default | hardened
+ROLE=$(getenv LAB_ROLE)                # server | server-join | agent
+SERVER_IP=$(getenv LAB_SERVER_IP)
+NODE_IP=$(getenv LAB_NODE_IP)
+NODE_NAME=$(getenv LAB_NODE_NAME)
+TOKEN=$(getenv K3S_TOKEN)
+AUDITOR_PASSWORD=$(getenv LAB_AUDITOR_PASSWORD)
+P=/opt/lab/profiles/$PROFILE
+
+[ -d "$P" ] || { echo "lab-init: không thấy profile $P" >&2; exit 1; }
+
+mount --make-rshared / || true
+
+# /dev/kmsg bắt buộc cho kubelet
+[ -e /dev/kmsg ] || ln -s /dev/console /dev/kmsg
+
+# "Node password" phải tồn tại qua lần tạo lại container, nếu không server từ chối agent
+# ("Node password rejected, duplicate hostname") -> lưu vào volume dữ liệu.
+mkdir -p /var/lib/rancher/k3s/node-id /etc/rancher
+if [ ! -L /etc/rancher/node ]; then
+  rm -rf /etc/rancher/node
+  ln -s /var/lib/rancher/k3s/node-id /etc/rancher/node
+fi
+
+mkdir -p /etc/lab /etc/rancher/k3s /var/lib/rancher/k3s/server /var/log/k3s
+rm -f /etc/lab/role-server /etc/lab/role-agent
+case "$ROLE" in
+  server|server-join) touch /etc/lab/role-server ;;
+  agent)              touch /etc/lab/role-agent ;;
+  *) echo "lab-init: LAB_ROLE không hợp lệ: $ROLE" >&2; exit 1 ;;
+esac
+printf 'PROFILE=%s\nROLE=%s\n' "$PROFILE" "$ROLE" > /etc/lab/node.env
+
+# ---- config.yaml của k3s ----
+umask 077
+cfg=/etc/rancher/k3s/config.yaml
+cp "$P/$ROLE.yaml" "$cfg"
+{
+  echo
+  echo "# --- sinh tự động bởi lab-init ---"
+  echo "token: \"$TOKEN\""
+  echo "node-name: \"$NODE_NAME\""
+  echo "node-ip: \"$NODE_IP\""
+  [ "$ROLE" != server ] && echo "server: \"https://$SERVER_IP:6443\""
+} >> "$cfg"
+chmod 600 "$cfg"
+umask 022
+
+# registry mirror nội bộ (pull-through cache)
+[ -f /opt/lab/profiles/common/registries.yaml ] && install -m 600 /opt/lab/profiles/common/registries.yaml /etc/rancher/k3s/registries.yaml
+
+# ---- tài nguyên đi kèm profile ----
+if [ -e /etc/lab/role-server ]; then
+  if [ -d "$P/server-files" ]; then
+    for f in "$P"/server-files/*; do install -m 600 "$f" "/var/lib/rancher/k3s/server/$(basename "$f")"; done
+    install -d -m 700 /var/lib/rancher/k3s/server/logs
+  fi
+  if [ -d "$P/manifests" ]; then
+    install -d -m 700 /var/lib/rancher/k3s/server/manifests
+    for f in "$P"/manifests/*.yaml; do install -m 600 "$f" "/var/lib/rancher/k3s/server/manifests/zz-lab-$(basename "$f")"; done
+  fi
+fi
+
+# ---- sysctl (lưu ý: các tham số kernel.* và vm.* dùng chung với máy ảo Docker) ----
+if [ -f "$P/sysctl.conf" ]; then
+  install -m 644 "$P/sysctl.conf" /etc/sysctl.d/90-kubelet.conf
+  sysctl -p /etc/sysctl.d/90-kubelet.conf >/dev/null || echo "lab-init: không đặt được một số sysctl" >&2
+fi
+
+# ---- tài khoản & SSH ----
+ssh-keygen -A >/dev/null
+install -d -m 700 -o auditor -g auditor /home/auditor/.ssh
+if [ -f /opt/lab/secrets/lab_key.pub ]; then
+  install -m 600 -o auditor -g auditor /opt/lab/secrets/lab_key.pub /home/auditor/.ssh/authorized_keys
+fi
+[ -n "$AUDITOR_PASSWORD" ] && echo "auditor:$AUDITOR_PASSWORD" | chpasswd
+# Tài khoản quét của Nessus cần sudo. Trong doanh nghiệp: giới hạn lệnh và thu hồi sau khi quét.
+echo 'auditor ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/90-auditor
+chmod 440 /etc/sudoers.d/90-auditor
+[ -f "$P/sshd.conf" ] && install -m 600 "$P/sshd.conf" /etc/ssh/sshd_config.d/00-lab.conf
+
+[ -f "$P/init.sh" ] && bash "$P/init.sh"
+
+echo "lab-init: xong (profile=$PROFILE role=$ROLE)"

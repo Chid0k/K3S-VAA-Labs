@@ -1,0 +1,22 @@
+[Unit]
+Description=Lightweight Kubernetes (server)
+Documentation=https://k3s.io
+Requires=lab-init.service
+After=lab-init.service network.target
+ConditionPathExists=/etc/lab/role-server
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/k3s server
+KillMode=process
+Delegate=yes
+LimitNOFILE=1048576
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+TimeoutStartSec=0
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

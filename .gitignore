@@ -1,0 +1,11 @@
+# bí mật sinh tự động - KHÔNG commit
+.env
+secrets/
+kubeconfig/
+# kết quả quét (có thể chứa thông tin nhạy cảm và flag)
+reports/
+*.nessus
+!nessus/sample/SAMPLE-synthetic.nessus
+# bản sao khi làm đồ án khắc phục
+profiles/*.orig/
+__pycache__/

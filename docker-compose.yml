@@ -1,0 +1,314 @@
+# K3s Security Lab - 3 cụm cấu hình khác nhau trên cùng một mạng lab.
+# Dùng qua script lab.ps1 (khuyến nghị) hoặc: docker compose --profile weak --profile default --profile hardened up -d
+name: k3slab
+
+x-node: &node
+  image: k3slab/node:v1.36.8
+  build:
+    context: ./images/node
+    args: { K3S_VERSION: "v1.36.8+k3s1" }
+  privileged: true            # bắt buộc để chạy kubelet/containerd trong container
+  cgroup: private
+  tmpfs: [/run, /run/lock, /tmp]
+  restart: "no"
+
+x-node-volumes: &nodevol
+  - ./profiles:/opt/lab/profiles:ro
+  - ./secrets/lab_key.pub:/opt/lab/secrets/lab_key.pub:ro
+  - /lib/modules:/lib/modules:ro
+
+x-hc-server: &hcserver
+  test: ["CMD-SHELL", "k3s kubectl --kubeconfig /etc/rancher/k3s/k3s.yaml get --raw /readyz >/dev/null 2>&1"]
+  interval: 10s
+  timeout: 10s
+  retries: 60
+x-hc-agent: &hcagent
+  test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:10248/healthz >/dev/null"]
+  interval: 10s
+  timeout: 5s
+  retries: 60
+
+networks:
+  lab:
+    name: k3slab-net
+    ipam:
+      config:
+        - subnet: 172.30.50.0/24
+
+volumes:
+  registry-data:
+  weak-server-k3s:
+  weak-server-kubelet:
+  weak-agent-k3s:
+  weak-agent-kubelet:
+  default-server-k3s:
+  default-server-kubelet:
+  default-agent-k3s:
+  default-agent-kubelet:
+  hardened-server-k3s:
+  hardened-server-kubelet:
+  hardened-agent-k3s:
+  hardened-agent-kubelet:
+  hardened-server2-k3s:
+  hardened-server2-kubelet:
+  hardened-server3-k3s:
+  hardened-server3-kubelet:
+  nessus-data:
+  trivy-cache:
+
+services:
+  # ---------- Hạ tầng dùng chung ----------
+  registry:
+    image: registry:3
+    container_name: lab-registry
+    profiles: [weak, default, hardened]
+    environment:
+      REGISTRY_PROXY_REMOTEURL: https://registry-1.docker.io
+      OTEL_TRACES_EXPORTER: none
+    volumes: [registry-data:/var/lib/registry]
+    networks: { lab: { ipv4_address: 172.30.50.5 } }
+
+  toolbox:
+    image: k3slab/toolbox:1
+    build: ./images/toolbox
+    container_name: lab-toolbox
+    hostname: toolbox
+    profiles: [weak, default, hardened, tools]
+    volumes:
+      - ./kubeconfig:/kube:ro
+      - ./secrets:/secrets:ro
+      - ./reports:/reports
+      - ./scripts/toolbox:/lab:ro
+      - ./nessus:/nessus:ro
+      - ./profiles:/profiles:ro
+      - trivy-cache:/root/.cache/trivy
+    networks: { lab: { ipv4_address: 172.30.50.9 } }
+    command: ["sleep", "infinity"]
+
+  # ---------- Cụm WEAK (cố ý cấu hình sai, K3s phiên bản cũ) ----------
+  weak-server:
+    <<: *node
+    image: k3slab/node:v1.32.3
+    build:
+      context: ./images/node
+      args: { K3S_VERSION: "v1.32.3+k3s1" }
+    container_name: weak-server
+    hostname: weak-server
+    profiles: [weak]
+    volumes:
+      - ./profiles:/opt/lab/profiles:ro
+      - ./secrets/lab_key.pub:/opt/lab/secrets/lab_key.pub:ro
+      - /lib/modules:/lib/modules:ro
+      - weak-server-k3s:/var/lib/rancher/k3s
+      - weak-server-kubelet:/var/lib/kubelet
+    environment:
+      LAB_PROFILE: weak
+      LAB_ROLE: server
+      LAB_NODE_NAME: weak-server
+      LAB_NODE_IP: 172.30.50.11
+      K3S_TOKEN: ${K3S_TOKEN_WEAK:?chay lab.ps1 de sinh .env}
+      LAB_AUDITOR_PASSWORD: ${LAB_AUDITOR_PASSWORD:?}
+    ports: ["127.0.0.1:16443:6443", "127.0.0.1:2211:22"]
+    healthcheck: *hcserver
+    networks: { lab: { ipv4_address: 172.30.50.11 } }
+
+  weak-agent:
+    <<: *node
+    image: k3slab/node:v1.32.3
+    build:
+      context: ./images/node
+      args: { K3S_VERSION: "v1.32.3+k3s1" }
+    container_name: weak-agent
+    hostname: weak-agent
+    profiles: [weak]
+    depends_on: [weak-server]
+    volumes:
+      - ./profiles:/opt/lab/profiles:ro
+      - ./secrets/lab_key.pub:/opt/lab/secrets/lab_key.pub:ro
+      - /lib/modules:/lib/modules:ro
+      - weak-agent-k3s:/var/lib/rancher/k3s
+      - weak-agent-kubelet:/var/lib/kubelet
+    environment:
+      LAB_PROFILE: weak
+      LAB_ROLE: agent
+      LAB_NODE_NAME: weak-agent
+      LAB_NODE_IP: 172.30.50.12
+      LAB_SERVER_IP: 172.30.50.11
+      K3S_TOKEN: ${K3S_TOKEN_WEAK:?}
+      LAB_AUDITOR_PASSWORD: ${LAB_AUDITOR_PASSWORD:?}
+    ports: ["127.0.0.1:2212:22"]
+    healthcheck: *hcagent
+    networks: { lab: { ipv4_address: 172.30.50.12 } }
+
+  # ---------- Cụm DEFAULT (cài mặc định) ----------
+  default-server:
+    <<: *node
+    container_name: default-server
+    hostname: default-server
+    profiles: [default]
+    volumes:
+      - ./profiles:/opt/lab/profiles:ro
+      - ./secrets/lab_key.pub:/opt/lab/secrets/lab_key.pub:ro
+      - /lib/modules:/lib/modules:ro
+      - default-server-k3s:/var/lib/rancher/k3s
+      - default-server-kubelet:/var/lib/kubelet
+    environment:
+      LAB_PROFILE: default
+      LAB_ROLE: server
+      LAB_NODE_NAME: default-server
+      LAB_NODE_IP: 172.30.50.21
+      K3S_TOKEN: ${K3S_TOKEN_DEFAULT:?}
+      LAB_AUDITOR_PASSWORD: ${LAB_AUDITOR_PASSWORD:?}
+    ports: ["127.0.0.1:26443:6443", "127.0.0.1:2221:22"]
+    healthcheck: *hcserver
+    networks: { lab: { ipv4_address: 172.30.50.21 } }
+
+  default-agent:
+    <<: *node
+    container_name: default-agent
+    hostname: default-agent
+    profiles: [default]
+    depends_on: [default-server]
+    volumes:
+      - ./profiles:/opt/lab/profiles:ro
+      - ./secrets/lab_key.pub:/opt/lab/secrets/lab_key.pub:ro
+      - /lib/modules:/lib/modules:ro
+      - default-agent-k3s:/var/lib/rancher/k3s
+      - default-agent-kubelet:/var/lib/kubelet
+    environment:
+      LAB_PROFILE: default
+      LAB_ROLE: agent
+      LAB_NODE_NAME: default-agent
+      LAB_NODE_IP: 172.30.50.22
+      LAB_SERVER_IP: 172.30.50.21
+      K3S_TOKEN: ${K3S_TOKEN_DEFAULT:?}
+      LAB_AUDITOR_PASSWORD: ${LAB_AUDITOR_PASSWORD:?}
+    ports: ["127.0.0.1:2222:22"]
+    healthcheck: *hcagent
+    networks: { lab: { ipv4_address: 172.30.50.22 } }
+
+  # ---------- Cụm HARDENED (theo CIS) ----------
+  hardened-server:
+    <<: *node
+    container_name: hardened-server
+    hostname: hardened-server
+    profiles: [hardened]
+    volumes:
+      - ./profiles:/opt/lab/profiles:ro
+      - ./secrets/lab_key.pub:/opt/lab/secrets/lab_key.pub:ro
+      - /lib/modules:/lib/modules:ro
+      - hardened-server-k3s:/var/lib/rancher/k3s
+      - hardened-server-kubelet:/var/lib/kubelet
+    environment:
+      LAB_PROFILE: hardened
+      LAB_ROLE: server
+      LAB_NODE_NAME: hardened-server
+      LAB_NODE_IP: 172.30.50.31
+      K3S_TOKEN: ${K3S_TOKEN_HARDENED:?}
+      LAB_AUDITOR_PASSWORD: ${LAB_AUDITOR_PASSWORD:?}
+    ports: ["127.0.0.1:36443:6443", "127.0.0.1:2231:22"]
+    healthcheck: *hcserver
+    networks: { lab: { ipv4_address: 172.30.50.31 } }
+
+  hardened-agent:
+    <<: *node
+    container_name: hardened-agent
+    hostname: hardened-agent
+    profiles: [hardened]
+    depends_on: [hardened-server]
+    volumes:
+      - ./profiles:/opt/lab/profiles:ro
+      - ./secrets/lab_key.pub:/opt/lab/secrets/lab_key.pub:ro
+      - /lib/modules:/lib/modules:ro
+      - hardened-agent-k3s:/var/lib/rancher/k3s
+      - hardened-agent-kubelet:/var/lib/kubelet
+    environment:
+      LAB_PROFILE: hardened
+      LAB_ROLE: agent
+      LAB_NODE_NAME: hardened-agent
+      LAB_NODE_IP: 172.30.50.32
+      LAB_SERVER_IP: 172.30.50.31
+      K3S_TOKEN: ${K3S_TOKEN_HARDENED:?}
+      LAB_AUDITOR_PASSWORD: ${LAB_AUDITOR_PASSWORD:?}
+    ports: ["127.0.0.1:2232:22"]
+    healthcheck: *hcagent
+    networks: { lab: { ipv4_address: 172.30.50.32 } }
+
+  # ---------- Tuỳ chọn: HA control-plane cho cụm hardened (3 server etcd + load balancer) ----------
+  hardened-server2:
+    <<: *node
+    container_name: hardened-server2
+    hostname: hardened-server2
+    profiles: [ha]
+    volumes:
+      - ./profiles:/opt/lab/profiles:ro
+      - ./secrets/lab_key.pub:/opt/lab/secrets/lab_key.pub:ro
+      - /lib/modules:/lib/modules:ro
+      - hardened-server2-k3s:/var/lib/rancher/k3s
+      - hardened-server2-kubelet:/var/lib/kubelet
+    environment:
+      LAB_PROFILE: hardened
+      LAB_ROLE: server-join
+      LAB_NODE_NAME: hardened-server2
+      LAB_NODE_IP: 172.30.50.33
+      LAB_SERVER_IP: 172.30.50.31
+      K3S_TOKEN: ${K3S_TOKEN_HARDENED:?}
+      LAB_AUDITOR_PASSWORD: ${LAB_AUDITOR_PASSWORD:?}
+    healthcheck: *hcserver
+    networks: { lab: { ipv4_address: 172.30.50.33 } }
+
+  hardened-server3:
+    <<: *node
+    container_name: hardened-server3
+    hostname: hardened-server3
+    profiles: [ha]
+    volumes:
+      - ./profiles:/opt/lab/profiles:ro
+      - ./secrets/lab_key.pub:/opt/lab/secrets/lab_key.pub:ro
+      - /lib/modules:/lib/modules:ro
+      - hardened-server3-k3s:/var/lib/rancher/k3s
+      - hardened-server3-kubelet:/var/lib/kubelet
+    environment:
+      LAB_PROFILE: hardened
+      LAB_ROLE: server-join
+      LAB_NODE_NAME: hardened-server3
+      LAB_NODE_IP: 172.30.50.34
+      LAB_SERVER_IP: 172.30.50.31
+      K3S_TOKEN: ${K3S_TOKEN_HARDENED:?}
+      LAB_AUDITOR_PASSWORD: ${LAB_AUDITOR_PASSWORD:?}
+    healthcheck: *hcserver
+    networks: { lab: { ipv4_address: 172.30.50.34 } }
+
+  apiserver-lb:
+    image: haproxy:3.2-alpine
+    container_name: lab-apiserver-lb
+    profiles: [ha]
+    volumes: [./images/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro]
+    ports: ["127.0.0.1:46443:6443"]
+    networks: { lab: { ipv4_address: 172.30.50.30 } }
+
+  # ---------- Tuỳ chọn: Nessus trong mạng lab (cần activation code riêng) ----------
+  nessus:
+    image: tenable/nessus:latest-ubuntu
+    container_name: lab-nessus
+    hostname: nessus
+    profiles: [nessus]
+    environment:
+      ACTIVATION_CODE: ${NESSUS_ACTIVATION_CODE:-}
+      USERNAME: ${NESSUS_USERNAME:-}
+      PASSWORD: ${NESSUS_PASSWORD:-}
+    volumes: [nessus-data:/opt/nessus/var]
+    ports: ["127.0.0.1:18834:8834"]
+    networks: { lab: { ipv4_address: 172.30.50.40 } }
+
+  # ---------- Tuỳ chọn: VPN để Nessus cài sẵn trên Windows truy cập được IP các node ----------
+  vpn:
+    image: k3slab/vpn:1
+    build: ./images/vpn
+    container_name: lab-vpn
+    profiles: [vpn]
+    cap_add: [NET_ADMIN]
+    sysctls: { net.ipv4.ip_forward: "1" }
+    volumes: [./secrets/vpn:/etc/wireguard-lab]
+    ports: ["127.0.0.1:51820:51820/udp"]
+    networks: { lab: { ipv4_address: 172.30.50.2 } }

@@ -1,0 +1,23 @@
+# PROFILE "weak": CỐ Ý CẤU HÌNH SAI để thực hành phát hiện. TUYỆT ĐỐI không dùng ngoài lab.
+write-kubeconfig-mode: "0644"          # ai đăng nhập được node đều đọc được kubeconfig admin
+disable-network-policy: true           # không thực thi NetworkPolicy
+cluster-cidr: "10.42.0.0/16"
+service-cidr: "10.43.0.0/16"
+cluster-dns: "10.43.0.10"
+kube-apiserver-arg:
+  - "anonymous-auth=true"              # CIS 1.2.1
+  - "profiling=true"                   # CIS 1.2.x
+kube-controller-manager-arg:
+  - "profiling=true"                   # CIS 1.3.2
+  - "bind-address=0.0.0.0"             # CIS 1.3.7
+kube-scheduler-arg:
+  - "profiling=true"                   # CIS 1.4.1
+  - "bind-address=0.0.0.0"             # CIS 1.4.2
+kubelet-arg:
+  - "anonymous-auth=true"              # CIS 4.2.1
+  - "authorization-mode=AlwaysAllow"   # CIS 4.2.2
+  - "read-only-port=10255"             # CIS 4.2.4
+  - "streaming-connection-idle-timeout=0"   # CIS 4.2.5
+kube-proxy-arg:
+  - "conntrack-max-per-core=0"         # bắt buộc khi chạy node trong container
+  - "metrics-bind-address=0.0.0.0:10249"

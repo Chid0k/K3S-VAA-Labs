@@ -1,0 +1,15 @@
+[Unit]
+Description=K3s lab - khoi tao node theo profile
+DefaultDependencies=no
+After=local-fs.target
+Before=k3s.service k3s-agent.service ssh.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lab-init
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

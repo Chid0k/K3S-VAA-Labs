@@ -1,0 +1,63 @@
+# Bộ tiêu chuẩn nội bộ giả định "MyCorp Node Baseline 1.0" - ví dụ để tự viết
+---
+controls:
+version: "mycorp-1.0"
+id: 4
+text: "MyCorp Node Baseline"
+type: "node"
+groups:
+  - id: MC.1
+    text: "Truy cap va tai khoan"
+    checks:
+      - id: MC.1.1
+        text: "SSH khong cho phep dang nhap root"
+        audit: "sshd -T 2>/dev/null | grep '^permitrootlogin'"
+        tests:
+          test_items:
+            - flag: "permitrootlogin no"
+        remediation: "Dat PermitRootLogin no trong /etc/ssh/sshd_config.d/"
+        scored: true
+      - id: MC.1.2
+        text: "SSH khong cho phep mat khau"
+        audit: "sshd -T 2>/dev/null | grep '^passwordauthentication'"
+        tests:
+          test_items:
+            - flag: "passwordauthentication no"
+        remediation: "Dat PasswordAuthentication no"
+        scored: true
+  - id: MC.2
+    text: "K3s"
+    checks:
+      - id: MC.2.1
+        text: "Cong kubelet read-only 10255 phai dong"
+        audit: "sh -c 'ss -ltn | grep -q \":10255 \" && echo PORT_OPEN || echo PORT_CLOSED'"
+        tests:
+          test_items:
+            - flag: "PORT_CLOSED"
+        remediation: "kubelet-arg read-only-port=0, hoac nang cap K3s"
+        scored: true
+      - id: MC.2.2
+        text: "Phien ban K3s toi thieu theo chinh sach cong ty (>= v1.35)"
+        audit: "sh -c 'k3s --version | head -1 | grep -qE \"v1\\.(3[5-9])\\.\" && echo VERSION_OK || echo VERSION_OLD'"
+        tests:
+          test_items:
+            - flag: "VERSION_OK"
+        remediation: "Nang cap K3s theo quy trinh quan ly thay doi"
+        scored: true
+      - id: MC.2.3
+        text: "config.yaml cua K3s chi root doc duoc (600)"
+        audit: "stat -c permissions=%a /etc/rancher/k3s/config.yaml"
+        tests:
+          test_items:
+            - flag: "permissions"
+              compare:
+                op: bitmask
+                value: "600"
+        remediation: "chmod 600 /etc/rancher/k3s/config.yaml"
+        scored: true
+      - id: MC.2.4
+        text: "Ra soat tai khoan co quyen sudo (thu cong)"
+        type: "manual"
+        audit: "getent group sudo"
+        remediation: "Doi chieu danh sach voi phieu cap quyen"
+        scored: false

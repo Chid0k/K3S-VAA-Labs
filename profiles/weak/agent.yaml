@@ -1,0 +1,8 @@
+# Worker của profile "weak"
+kubelet-arg:
+  - "anonymous-auth=true"
+  - "authorization-mode=AlwaysAllow"
+  - "streaming-connection-idle-timeout=0"
+kube-proxy-arg:
+  - "conntrack-max-per-core=0"
+  - "metrics-bind-address=0.0.0.0:10249"

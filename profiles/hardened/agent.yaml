@@ -1,0 +1,9 @@
+# Worker của profile "hardened"
+protect-kernel-defaults: true
+kubelet-arg:
+  - "streaming-connection-idle-timeout=5m"
+  - "pod-max-pids=4096"
+  - "event-qps=5"
+  - "tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305"
+kube-proxy-arg:
+  - "conntrack-max-per-core=0"

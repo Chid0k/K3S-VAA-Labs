@@ -1,0 +1,6 @@
+# PROFILE "default": K3s gần như cài mặc định (baseline để so sánh).
+cluster-cidr: "10.52.0.0/16"
+service-cidr: "10.53.0.0/16"
+cluster-dns: "10.53.0.10"
+kube-proxy-arg:
+  - "conntrack-max-per-core=0"         # duy nhất khác mặc định: bắt buộc khi chạy trong container

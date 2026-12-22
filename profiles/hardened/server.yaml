@@ -1,0 +1,34 @@
+# PROFILE "hardened": theo K3s CIS Hardening Guide (https://docs.k3s.io/security/hardening-guide)
+cluster-init: true                     # datastore embedded etcd -> áp dụng được CIS mục 2
+tls-san:
+  - "172.30.50.30"                     # địa chỉ load balancer khi bật HA
+  - "127.0.0.1"
+write-kubeconfig-mode: "0600"
+protect-kernel-defaults: true          # CIS 4.2.6
+secrets-encryption: true               # mã hoá Secret khi lưu (CIS 1.2.x)
+etcd-snapshot-schedule-cron: "0 */6 * * *"
+etcd-snapshot-retention: 5
+cluster-cidr: "10.62.0.0/16"
+service-cidr: "10.63.0.0/16"
+cluster-dns: "10.63.0.10"
+kube-apiserver-arg:
+  - "enable-admission-plugins=NodeRestriction,EventRateLimit"
+  - "admission-control-config-file=/var/lib/rancher/k3s/server/psa.yaml"
+  - "audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log"
+  - "audit-policy-file=/var/lib/rancher/k3s/server/audit.yaml"
+  - "audit-log-maxage=30"
+  - "audit-log-maxbackup=10"
+  - "audit-log-maxsize=100"
+  - "service-account-extend-token-expiration=false"
+  - "request-timeout=300s"
+  - "tls-min-version=VersionTLS12"
+  - "tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305"
+kube-controller-manager-arg:
+  - "terminated-pod-gc-threshold=100"
+kubelet-arg:
+  - "streaming-connection-idle-timeout=5m"
+  - "pod-max-pids=4096"
+  - "event-qps=5"
+  - "tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305"
+kube-proxy-arg:
+  - "conntrack-max-per-core=0"

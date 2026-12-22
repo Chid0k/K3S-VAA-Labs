@@ -1,0 +1,21 @@
+#!/bin/bash
+# Chạy SAU khi k3s đã khởi động: áp dụng các thay đổi trên file do k3s sinh ra
+# (quyền file chứng chỉ, kubeconfig...).
+set -uo pipefail
+. /etc/lab/node.env
+P=/opt/lab/profiles/$PROFILE
+
+[ -f "$P/post.sh" ] || exit 0
+
+if [ -e /etc/lab/role-server ]; then
+  marker=/etc/rancher/k3s/k3s.yaml
+else
+  marker=/var/lib/rancher/k3s/agent/kubelet.kubeconfig
+fi
+for _ in $(seq 1 180); do
+  [ -s "$marker" ] && break
+  sleep 2
+done
+sleep 15
+bash "$P/post.sh"
+echo "lab-post: xong (profile=$PROFILE)"

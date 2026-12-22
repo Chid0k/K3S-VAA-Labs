@@ -1,0 +1,162 @@
+#
+# K3s CIS-lab audit cho Nessus Professional / Expert (Advanced Scan > Compliance > Unix > Custom)
+# Yêu cầu: SSH credential (user auditor) + elevate privileges with sudo.
+# Số mục tham chiếu theo CIS Kubernetes / K3s self-assessment; đây KHÔNG phải audit chính thức của CIS/Tenable.
+# Kiểm tra logic cục bộ: docker exec lab-toolbox python3 /lab/validate-nessus-audit.py
+#
+<check_type:"Unix">
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "1.2.1 kube-apiserver: anonymous-auth=false"
+  info        : "Truy cap an danh vao API server cho phep do tham hoac doc du lieu neu RBAC cap thua."
+  solution    : "Bo dong anonymous-auth=true trong /etc/rancher/k3s/config.yaml va restart k3s."
+  cmd         : "if systemctl is-active -q k3s; then journalctl -m -u k3s | grep 'Running kube-apiserver' | tail -n1 | grep -qE -- '--anonymous-auth=false' && echo COMPLIANT || echo NONCOMPLIANT; else echo NA_AGENT; fi"
+  expect      : "^(COMPLIANT|NA_AGENT)"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "1.2.6 kube-apiserver: authorization-mode khong co AlwaysAllow"
+  info        : "AlwaysAllow vo hieu hoa RBAC."
+  solution    : "Giu mac dinh Node,RBAC."
+  cmd         : "if systemctl is-active -q k3s; then journalctl -m -u k3s | grep 'Running kube-apiserver' | tail -n1 | grep -q 'authorization-mode=[^ ]*AlwaysAllow' && echo NONCOMPLIANT || echo COMPLIANT; else echo NA_AGENT; fi"
+  expect      : "^(COMPLIANT|NA_AGENT)"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "1.2.15 kube-apiserver: profiling=false"
+  info        : "Endpoint profiling lo thong tin noi bo."
+  solution    : "Dat profiling=false."
+  cmd         : "if systemctl is-active -q k3s; then journalctl -m -u k3s | grep 'Running kube-apiserver' | tail -n1 | grep -qE -- '--profiling=false' && echo COMPLIANT || echo NONCOMPLIANT; else echo NA_AGENT; fi"
+  expect      : "^(COMPLIANT|NA_AGENT)"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "1.2.AUDIT kube-apiserver: bat audit log"
+  info        : "Khong co audit log thi khong dieu tra duoc su co."
+  solution    : "Cau hinh audit-log-path va audit-policy-file."
+  cmd         : "if systemctl is-active -q k3s; then journalctl -m -u k3s | grep 'Running kube-apiserver' | tail -n1 | grep -qE -- '--audit-log-path=[^ ]+' && echo COMPLIANT || echo NONCOMPLIANT; else echo NA_AGENT; fi"
+  expect      : "^(COMPLIANT|NA_AGENT)"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "1.2.ENC Secret duoc ma hoa khi luu (secrets-encryption)"
+  info        : "Secret nam dang plaintext trong datastore."
+  solution    : "Dat secrets-encryption: true."
+  cmd         : "if systemctl is-active -q k3s; then k3s secrets-encrypt status 2>/dev/null | grep -q 'Encryption Status: Enabled' && echo COMPLIANT || echo NONCOMPLIANT; else echo NA_AGENT; fi"
+  expect      : "^(COMPLIANT|NA_AGENT)"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "1.1.20 Chung chi PKI co quyen 600 hoac chat hon"
+  info        : "Chung chi doc duoc boi moi user."
+  solution    : "chmod 600 /var/lib/rancher/k3s/server/tls/*.crt"
+  cmd         : "if systemctl is-active -q k3s; then n=$(find /var/lib/rancher/k3s/server/tls -name '*.crt' -perm /077 | wc -l); [ $n -eq 0 ] && echo COMPLIANT || echo NONCOMPLIANT_$n; else echo NA_AGENT; fi"
+  expect      : "^(COMPLIANT|NA_AGENT)"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "1.1.21 Khoa rieng PKI co quyen 600"
+  info        : "Lo khoa rieng cho phep gia mao thanh phan cua cum."
+  solution    : "chmod 600 /var/lib/rancher/k3s/server/tls/*.key"
+  cmd         : "if systemctl is-active -q k3s; then n=$(find /var/lib/rancher/k3s/server/tls -name '*.key' -perm /077 | wc -l); [ $n -eq 0 ] && echo COMPLIANT || echo NONCOMPLIANT_$n; else echo NA_AGENT; fi"
+  expect      : "^(COMPLIANT|NA_AGENT)"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "1.1.13 admin.kubeconfig co quyen 600"
+  info        : "admin.kubeconfig cho toan quyen cluster."
+  solution    : "chmod 600 /var/lib/rancher/k3s/server/cred/admin.kubeconfig"
+  cmd         : "if systemctl is-active -q k3s; then stat -c %a /var/lib/rancher/k3s/server/cred/admin.kubeconfig | grep -qE '^[46]00$' && echo COMPLIANT || echo NONCOMPLIANT; else echo NA_AGENT; fi"
+  expect      : "^(COMPLIANT|NA_AGENT)"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "3.K3S /etc/rancher/k3s/config.yaml (chua token) co quyen 600"
+  info        : "File cau hinh chua token gia nhap cum."
+  solution    : "chmod 600 /etc/rancher/k3s/config.yaml"
+  cmd         : "stat -c %a /etc/rancher/k3s/config.yaml | grep -qE '^[46]00$' && echo COMPLIANT || echo NONCOMPLIANT"
+  expect      : "^COMPLIANT"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "4.1.5 kubelet.kubeconfig co quyen 600"
+  info        : "Kubeconfig cua kubelet cho phep mao danh node."
+  solution    : "chmod 600 /var/lib/rancher/k3s/agent/kubelet.kubeconfig"
+  cmd         : "stat -c %a /var/lib/rancher/k3s/agent/kubelet.kubeconfig | grep -qE '^[46]00$' && echo COMPLIANT || echo NONCOMPLIANT"
+  expect      : "^COMPLIANT"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "4.1.7 client-ca.crt cua kubelet co quyen 600"
+  info        : "CA bi sua doi cho phep chap nhan client gia."
+  solution    : "chmod 600 /var/lib/rancher/k3s/agent/client-ca.crt"
+  cmd         : "stat -c %a /var/lib/rancher/k3s/agent/client-ca.crt | grep -qE '^[46]00$' && echo COMPLIANT || echo NONCOMPLIANT"
+  expect      : "^COMPLIANT"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "4.2.1 kubelet 10250 tu choi truy cap an danh (kiem tra hanh vi)"
+  info        : "Kubelet an danh + AlwaysAllow = thuc thi lenh trong moi pod tren node."
+  solution    : "kubelet-arg anonymous-auth=false va authorization-mode=Webhook."
+  cmd         : "curl -sk -m 5 -o /dev/null -w 'HTTP_%{http_code}' https://127.0.0.1:10250/pods"
+  expect      : "HTTP_(401|403)"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "4.2.4 Cong read-only 10255 cua kubelet dong (kiem tra hanh vi)"
+  info        : "Cong 10255 lo danh sach pod va bien moi truong, khong can xac thuc. Xem CVE-2025-46599."
+  solution    : "kubelet-arg read-only-port=0 hoac nang cap K3s >= 1.32.4."
+  cmd         : "ss -ltn | grep -q ':10255 ' && echo NONCOMPLIANT || echo COMPLIANT"
+  expect      : "^COMPLIANT"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "4.2.6 protect-kernel-defaults=true"
+  info        : "Kubelet khong duoc tu thay doi tham so kernel."
+  solution    : "protect-kernel-defaults: true va file sysctl tuong ung."
+  cmd         : "grep -qs '^protectKernelDefaults: true' /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/*.conf && echo COMPLIANT || echo NONCOMPLIANT"
+  expect      : "^COMPLIANT"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "SSH.ROOT SSH cam dang nhap root"
+  info        : "Dang nhap root truc tiep lam mat kha nang truy vet va de bi brute-force."
+  solution    : "PermitRootLogin no"
+  cmd         : "sshd -T | grep -i '^permitrootlogin'"
+  expect      : "permitrootlogin no"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "SSH.PASS SSH cam xac thuc bang mat khau"
+  info        : "Mat khau co the bi brute-force."
+  solution    : "PasswordAuthentication no"
+  cmd         : "sshd -T | grep -i '^passwordauthentication'"
+  expect      : "passwordauthentication no"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "SSH.CIPHER SSH khong dung cipher CBC/3DES"
+  info        : "Thuat toan ma hoa yeu."
+  solution    : "Loai bo cac cipher CBC va 3DES."
+  cmd         : "sshd -T | grep '^ciphers' | grep -qE 'cbc|3des' && echo NONCOMPLIANT || echo COMPLIANT"
+  expect      : "^COMPLIANT"
+</custom_item>
+
+</check_type>

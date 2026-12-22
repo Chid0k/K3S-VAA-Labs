@@ -1,0 +1,10 @@
+# Cấu hình gốc tối thiểu cho bộ tiêu chuẩn tự tạo
+target_mapping:
+  "mycorp-1.0":
+    - "node"
+node:
+  components:
+    - kubelet
+  kubelet:
+    bins:
+      - containerd

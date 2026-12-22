@@ -1,0 +1,10 @@
+[Unit]
+Description=K3s lab - cau hinh sau khi k3s chay
+After=k3s.service k3s-agent.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/lab-post
+
+[Install]
+WantedBy=multi-user.target

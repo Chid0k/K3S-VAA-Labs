@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<!-- DU LIEU MAU TU TAO DE HOC TAP - KHONG PHAI KET QUA QUET THAT -->
+<NessusClientData_v2>
+<Report name="SAMPLE-synthetic k3s lab">
+<ReportHost name="172.30.50.11"><HostProperties><tag name="host-ip">172.30.50.11</tag><tag name="Credentialed_Scan">false</tag></HostProperties>
+<ReportItem port="10250" svc_name="tcp" protocol="tcp" severity="4" pluginID="900001" pluginName="Kubelet allows anonymous requests" pluginFamily="SAMPLE"><cvss3_base_score>9.8</cvss3_base_score><plugin_output>GET /pods returned HTTP 200 without credentials</plugin_output><solution>Set --anonymous-auth=false and --authorization-mode=Webhook</solution></ReportItem>
+<ReportItem port="6443" svc_name="tcp" protocol="tcp" severity="4" pluginID="900002" pluginName="Kubernetes API anonymous access to Secrets" pluginFamily="SAMPLE"><cvss3_base_score>9.1</cvss3_base_score><plugin_output>GET /api/v1/secrets returned HTTP 200</plugin_output><solution>Remove RoleBindings for system:anonymous</solution></ReportItem>
+<ReportItem port="10255" svc_name="tcp" protocol="tcp" severity="3" pluginID="900003" pluginName="Kubelet read-only port exposed" pluginFamily="SAMPLE"><cvss3_base_score>7.5</cvss3_base_score><plugin_output>Port 10255 answers /pods</plugin_output><solution>Set read-only-port=0 or upgrade K3s</solution></ReportItem>
+<ReportItem port="22" svc_name="tcp" protocol="tcp" severity="2" pluginID="900004" pluginName="SSH weak CBC ciphers enabled" pluginFamily="SAMPLE"><cvss3_base_score>5.3</cvss3_base_score><plugin_output>aes128-cbc, 3des-cbc offered</plugin_output><solution>Remove CBC ciphers</solution></ReportItem>
+<ReportItem port="6443" svc_name="tcp" protocol="tcp" severity="1" pluginID="900005" pluginName="Self-signed TLS certificate" pluginFamily="SAMPLE"><cvss3_base_score>3.1</cvss3_base_score><plugin_output>Issuer is k3s-server-ca</plugin_output><solution>Accept as risk (cluster internal CA) or add CA to trust store</solution></ReportItem>
+</ReportHost>
+<ReportHost name="172.30.50.31"><HostProperties><tag name="host-ip">172.30.50.31</tag><tag name="Credentialed_Scan">true</tag></HostProperties>
+<ReportItem port="22" svc_name="tcp" protocol="tcp" severity="0" pluginID="900004" pluginName="SSH password authentication disabled" pluginFamily="SAMPLE"><cvss3_base_score></cvss3_base_score><plugin_output>publickey only</plugin_output><solution></solution></ReportItem>
+<ReportItem port="6443" svc_name="tcp" protocol="tcp" severity="1" pluginID="900005" pluginName="Self-signed TLS certificate" pluginFamily="SAMPLE"><cvss3_base_score>3.1</cvss3_base_score><plugin_output>Issuer is k3s-server-ca</plugin_output><solution>Accept as risk (cluster internal CA)</solution></ReportItem>
+</ReportHost>
+</Report>
+</NessusClientData_v2>

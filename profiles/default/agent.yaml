@@ -1,0 +1,2 @@
+kube-proxy-arg:
+  - "conntrack-max-per-core=0"
